@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>英文手寫練習板</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #f3f4f6;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: manipulation; 
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .writing-box {
+            position: relative;
+            background-color: #fff;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            overflow: hidden;
+            margin-bottom: 4rem; 
+            border: 2px solid #e5e7eb;
+        }
+
+        /* 四線格背景繪製 (線距 20px) */
+        .guidelines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            background-color: #fff;
+            box-sizing: border-box;
+            padding: 0; 
+            z-index: 0; 
+        }
+
+        /* 使用 CSS 漸層繪製單一 150px 的區塊：Set 1 (60px) + Gap (30px) + Set 2 (60px) */
+        .guidelines::after {
+            content: '';
+            display: block;
+            width: 100%;
+            height: 100%; 
+            background-image: linear-gradient(
+                to bottom,
+                /* SET 1 (0 - 60px): 線距 20px */
+                #3b82f6 0px,      /* Line 1: Top Blue */
+                #3b82f6 1px,
+                transparent 1px,
+                transparent 19px,
+                #3b82f6 19px,      /* Line 2: Mid Blue (20px) */
+                #3b82f6 20px,
+                transparent 20px,
+                transparent 39px,
+                #ef4444 39px,     /* Line 3: Base Red (40px) */
+                #ef4444 40px,
+                transparent 40px,
+                transparent 59px,
+                #3b82f6 59px,     /* Line 4: Bottom Blue (60px) */
+                #3b82f6 60px,
+                
+                /* GAP (60px - 90px) - 30px 寬的透明間隔 */
+                transparent 60px, 
+                transparent 90px, 
+
+                /* SET 2 (90px - 150px): 線距 20px */
+                #3b82f6 90px,      /* Line 5: Top Blue */
+                #3b82f6 91px,
+                transparent 91px,
+                transparent 109px,
+                #3b82f6 109px,      /* Line 6: Mid Blue (110px) */
+                #3b82f6 110px,
+                transparent 110px,
+                transparent 129px,
+                #ef4444 129px,     /* Line 7: Base Red (130px) */
+                #ef4444 130px,
+                transparent 130px,
+                transparent 149px,
+                #3b82f6 149px,     /* Line 8: Bottom Blue (150px) */
+                #3b82f6 150px     
+            );
+            background-size: 100% 150px; 
+            background-repeat: no-repeat;
+            background-position: 0 10px; 
+        }
+
+        canvas {
+            display: block;
+            position: relative; 
+            z-index: 10;        
+            width: 100%;
+            /* 畫布高度調整為 160px (150px 圖案 + 10px 頂部間距) */
+            height: 160px; 
+            cursor: crosshair;
+            touch-action: none; 
+        }
+
+        .toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 16px;
+            background-color: #f9fafb;
+            border-top: 1px solid #e5e7eb;
+        }
+
+        .question-label {
+            font-weight: bold;
+            color: #374151;
+            font-size: 1.1rem;
+        }
+
+        /* 畫筆控制區樣式 */
+        .controls-row {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem;
+            border-radius: 8px;
+            background-color: #f3f4f6;
+        }
+
+        .color-btn, .size-btn, .mode-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .color-btn.active, .size-btn.active, .mode-btn.active {
+            border-color: #3b82f6; /* Tailwind blue-500 */
+            transform: scale(1.1);
+        }
+
+        .size-btn {
+            background-color: #e5e7eb; 
+            font-weight: bold;
+            color: #374151;
+        }
+
+        .mode-btn {
+            width: auto;
+            border-radius: 9999px; /* pill shape */
+            padding: 0 1rem;
+            height: 36px;
+            font-weight: 600;
+        }
+
+        .mode-btn.pen {
+            background-color: #10b981;
+            color: white;
+        }
+
+        .mode-btn.eraser {
+            background-color: #f9fafb;
+            color: #374151;
+        }
+        
+        .mode-btn.eraser.active {
+            background-color: #fef2f2; /* red-50 */
+            border-color: #ef4444; /* red-500 */
+        }
+    </style>
+</head>
+<body class="pb-20">
+
+    <div class="max-w-3xl mx-auto p-4">
+        <header class="text-center mb-4 mt-2">
+            <h1 class="text-2xl font-bold text-gray-800">英文單字手寫練習</h1>
+            <p class="text-gray-500 text-sm mt-1">線距 20px，已加入橡皮擦功能</p>
+        </header>
+
+        <!-- 班級和號碼輸入欄位 -->
+        <div class="flex flex-col sm:flex-row justify-center gap-4 mb-6">
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+                <label for="student-class" class="text-gray-700 font-medium whitespace-nowrap">班級:</label>
+                <input type="text" id="student-class" placeholder="例如: A班" class="w-full sm:w-32 border border-gray-300 p-2 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150">
+            </div>
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+                <label for="student-number" class="text-gray-700 font-medium whitespace-nowrap">號碼:</label>
+                <input type="text" id="student-number" placeholder="例如: 12" class="w-full sm:w-32 border border-gray-300 p-2 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150">
+            </div>
+        </div>
+        <!-- 結束：班級和號碼輸入欄位 -->
+
+        <!-- 畫筆控制區 -->
+        <div class="controls-row">
+            <!-- 模式切換 -->
+            <div class="control-group">
+                <button id="pen-mode-btn" class="mode-btn pen active" onclick="setMode('pen', this)">
+                    畫筆
+                </button>
+                <button id="eraser-mode-btn" class="mode-btn eraser" onclick="setMode('eraser', this)">
+                    橡皮擦
+                </button>
+            </div>
+
+            <!-- 顏色 -->
+            <div class="control-group">
+                <span class="text-gray-600 text-sm font-medium mr-1">顏色:</span>
+                <button class="color-btn active" style="background-color: #000000;" onclick="setPenColor('#000000', this)"></button>
+                <button class="color-btn" style="background-color: #ef4444;" onclick="setPenColor('#ef4444', this)"></button>
+                <button class="color-btn" style="background-color: #3b82f6;" onclick="setPenColor('#3b82f6', this)"></button>
+                <button class="color-btn" style="background-color: #10b981;" onclick="setPenColor('#10b981', this)"></button>
+            </div>
+
+            <!-- 粗細 -->
+            <div class="control-group">
+                <span class="text-gray-600 text-sm font-medium mr-1">粗細:</span>
+                <button class="size-btn" data-size="2" onclick="setPenSize(2, this)" style="font-size: 0.8rem;">細</button>
+                <button class="size-btn active" data-size="4" onclick="setPenSize(4, this)" style="font-size: 1rem;">中</button>
+                <button class="size-btn" data-size="8" onclick="setPenSize(8, this)" style="font-size: 1.2rem;">粗</button>
+            </div>
+        </div>
+        <!-- 結束：畫筆控制區 -->
+
+        <!-- Question 1 - 10 結構 -->
+        <div id="questions-container">
+            <!-- Questions will be generated here by JavaScript -->
+        </div>
+        
+        <!-- Bottom Actions -->
+        <div class="fixed bottom-0 left-0 w-full bg-white border-t border-gray-200 p-3 shadow-lg flex justify-center gap-4 z-50">
+            <button onclick="clearAll()" class="bg-red-100 text-red-600 border border-red-200 px-6 py-2 rounded-full font-bold hover:bg-red-200 transition">
+                全部重寫
+            </button>
+            <button onclick="downloadWorksheet()" class="bg-blue-600 text-white px-6 py-2 rounded-full font-bold hover:bg-blue-700 shadow-md transition">
+                下載練習成果
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 全域變數
+        let penColor = "#000000"; 
+        let penWidth = 4;         
+        let drawingMode = 'pen'; // 'pen' or 'eraser'
+        
+        const CANVASES = []; // 存放所有 Canvas ID
+        for (let i = 1; i <= 10; i++) {
+            CANVASES.push(`canvas-${i}`);
+        }
+        
+        const contexts = {};
+        const isDrawing = {};
+
+        // --- 模式切換邏輯 ---
+
+        function setMode(mode, element) {
+            drawingMode = mode;
+            
+            // 更新模式按鈕 active 狀態
+            document.querySelectorAll('.mode-btn').forEach(btn => btn.classList.remove('active'));
+            element.classList.add('active');
+
+            // 橡皮擦模式下，強制使用更粗的寬度，但保持 penWidth 記錄
+            let effectiveWidth = penWidth;
+            if (drawingMode === 'eraser') {
+                // 橡皮擦寬度固定為畫筆寬度的 3 倍 (至少 15px)
+                effectiveWidth = Math.max(penWidth * 3, 15);
+            }
+            
+            // 更新所有 Context 屬性
+            updateAllContexts(effectiveWidth);
+            
+            // 禁用/啟用顏色按鈕
+            const colorBtns = document.querySelectorAll('.color-btn');
+            const sizeBtns = document.querySelectorAll('.size-btn');
+
+            colorBtns.forEach(btn => btn.disabled = (mode === 'eraser'));
+            
+            // 橡皮擦模式下，移除顏色按鈕的 active 狀態
+            if (mode === 'eraser') {
+                 colorBtns.forEach(btn => btn.classList.remove('active'));
+            } else {
+                 document.querySelector(`.color-btn[style*="${penColor}"]`)?.classList.add('active');
+            }
+        }
+
+        // 設定筆刷顏色 (僅在 'pen' 模式下呼叫)
+        function setPenColor(color, element) {
+            if (drawingMode === 'eraser') return;
+            penColor = color;
+            document.querySelectorAll('.color-btn').forEach(btn => btn.classList.remove('active'));
+            element.classList.add('active');
+            updateAllContexts(penWidth);
+        }
+
+        // 設定筆刷粗細
+        function setPenSize(size, element) {
+            penWidth = size;
+            document.querySelectorAll('.size-btn').forEach(btn => btn.classList.remove('active'));
+            element.classList.add('active');
+            
+            let effectiveWidth = size;
+            if (drawingMode === 'eraser') {
+                effectiveWidth = Math.max(size * 3, 15);
+            }
+            updateAllContexts(effectiveWidth);
+        }
+
+        // 更新所有 Canvas 的 Context 屬性
+        function updateAllContexts(effectiveWidth) {
+            for (const id in contexts) {
+                if (contexts.hasOwnProperty(id)) {
+                    const ctx = contexts[id];
+                    ctx.lineCap = "round";
+                    ctx.lineJoin = "round";
+                    ctx.lineWidth = effectiveWidth;
+                    
+                    if (drawingMode === 'pen') {
+                        ctx.globalCompositeOperation = 'source-over'; // 正常繪圖模式
+                        ctx.strokeStyle = penColor;
+                    } else { // eraser mode
+                        ctx.globalCompositeOperation = 'destination-out'; // 橡皮擦模式
+                        ctx.strokeStyle = 'rgba(0,0,0,1)'; // 顏色不重要，但必須設定
+                    }
+                }
+            }
+        }
+
+        // --- 初始化與事件處理 ---
+
+        function generateQuestionsHTML() {
+            const container = document.getElementById('questions-container');
+            let html = '';
+            CANVASES.forEach((id, index) => {
+                html += `
+                    <div class="writing-box">
+                        <div class="relative">
+                            <div class="guidelines"></div>
+                            <canvas id="${id}"></canvas>
+                        </div>
+                        <div class="toolbar">
+                            <span class="question-label">${index + 1}.</span>
+                            <button onclick="clearCanvas('${id}')" class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-3 py-1 rounded text-sm font-medium transition">清除</button>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function init() {
+            generateQuestionsHTML();
+            
+            CANVASES.forEach(id => {
+                const canvas = document.getElementById(id);
+                if (canvas) {
+                    setupCanvas(canvas);
+                }
+            });
+            // 初始設定為畫筆模式
+            setMode('pen', document.getElementById('pen-mode-btn'));
+        }
+
+        function setupCanvas(canvas) {
+            const ctx = canvas.getContext('2d');
+            const id = canvas.id;
+            
+            contexts[id] = ctx;
+            isDrawing[id] = false;
+
+            function resize() {
+                const rect = canvas.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                ctx.scale(dpr, dpr);
+                
+                // 重設筆刷樣式 (因為 resize 會重置 context 狀態)
+                updateAllContexts(drawingMode === 'pen' ? penWidth : Math.max(penWidth * 3, 15));
+            }
+
+            resize();
+            
+            canvas.addEventListener('mousedown', startPosition);
+            canvas.addEventListener('mousemove', draw);
+            canvas.addEventListener('mouseup', finishedPosition);
+            canvas.addEventListener('mouseleave', finishedPosition);
+
+            canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault(); 
+                startPosition(e);
+            }, { passive: false });
+            
+            canvas.addEventListener('touchmove', (e) => {
+                e.preventDefault(); 
+                draw(e);
+            }, { passive: false });
+            
+            canvas.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                finishedPosition();
+            });
+
+            function startPosition(e) {
+                isDrawing[id] = true;
+                
+                const rect = canvas.getBoundingClientRect();
+                let clientX, clientY;
+
+                if (e.type.includes('touch')) {
+                    clientX = e.touches[0].clientX;
+                    clientY = e.touches[0].clientY;
+                } else {
+                    clientX = e.clientX;
+                    clientY = e.clientY;
+                }
+
+                const x = clientX - rect.left;
+                const y = clientY - rect.top;
+
+                // 立即畫一個點
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineTo(x, y);
+                ctx.stroke();
+                
+                // 準備下一個路徑
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+            }
+
+            function finishedPosition() {
+                isDrawing[id] = false;
+                ctx.beginPath();
+            }
+
+            function draw(e) {
+                if (!isDrawing[id]) return;
+
+                const rect = canvas.getBoundingClientRect();
+                let clientX, clientY;
+
+                if (e.type.includes('touch')) {
+                    clientX = e.touches[0].clientX;
+                    clientY = e.touches[0].clientY;
+                } else {
+                    clientX = e.clientX;
+                    clientY = e.clientY;
+                }
+
+                const x = clientX - rect.left;
+                const y = clientY - rect.top;
+
+                ctx.lineTo(x, y);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+            }
+        }
+
+        // --- 工具功能 ---
+
+        function clearCanvas(id) {
+            const canvas = document.getElementById(id);
+            if (!canvas) return;
+
+            const ctx = contexts[id];
+            ctx.save();
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.restore();
+            ctx.beginPath();
+        }
+
+        function clearAll() {
+            CANVASES.forEach(id => clearCanvas(id));
+        }
+
+        function downloadWorksheet() {
+            const tempCanvas = document.createElement('canvas');
+            const firstCanvas = document.getElementById(CANVASES[0]);
+            if (!firstCanvas) return;
+            
+            // 畫布的 CSS 高度 
+            const cssHeight = 160; 
+            const width = firstCanvas.width; 
+            const dpr = firstCanvas.height / cssHeight; 
+            
+            const height = firstCanvas.height; 
+            const gapCss = 100; // 題目之間的間距 
+            const gapPx = gapCss * dpr; 
+            
+            const numQuestions = CANVASES.length; 
+            const headerSpaceCss = 150;
+            const headerSpacePx = headerSpaceCss * dpr;
+            
+            tempCanvas.width = width;
+            tempCanvas.height = (height * numQuestions) + (gapPx * (numQuestions - 1)) + headerSpacePx;
+            
+            const ctx = tempCanvas.getContext('2d');
+            
+            // 填白底
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+
+            // 取得班級和號碼資訊
+            const studentClass = document.getElementById('student-class')?.value || '未填寫';
+            const studentNumber = document.getElementById('student-number')?.value || '未填寫';
+
+            let currentY = 30 * dpr; 
+
+            // 繪製標題資訊 (Scaled)
+            ctx.fillStyle = "black";
+            ctx.font = `bold ${30 * dpr}px Arial`;
+            ctx.fillText("英文單字手寫練習", 20 * dpr, currentY);
+            
+            ctx.font = `${18 * dpr}px Arial`;
+            currentY += 40 * dpr;
+            ctx.fillText(`班級: ${studentClass}   號碼: ${studentNumber}`, 20 * dpr, currentY);
+            
+            currentY += 30 * dpr; 
+
+            // 線條偏移量 (10px 的 CSS 像素)
+            const lineShiftCss = 10;
+            const lineShiftPx = lineShiftCss * dpr;
+
+            CANVASES.forEach((id, index) => {
+                const sourceCanvas = document.getElementById(id);
+                if (!sourceCanvas) return;
+                
+                // 繪製兩組四線格的線條位置 (20px 間距)
+                const linePositionsCss = [0, 20, 40, 60, 90, 110, 130, 150]; 
+                const lineColors = ["#3b82f6", "#3b82f6", "#ef4444", "#3b82f6", "#3b82f6", "#3b82f6", "#ef4444", "#3b82f6"]; 
+                
+                ctx.lineWidth = 1 * dpr; 
+                
+                linePositionsCss.forEach((posCss, idx) => {
+                    ctx.beginPath();
+                    ctx.strokeStyle = lineColors[idx];
+                    const y = currentY + ((posCss + lineShiftCss) * dpr); 
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(tempCanvas.width, y);
+                    ctx.stroke();
+                });
+
+                // 繪製筆跡 (向下偏移 lineShiftPx)
+                // 這裡需要將 sourceCanvas 繪製到 tempCanvas 上，但需要確保 sourceCanvas 不受 globalCompositeOperation 影響
+                // 因為我們在 setupCanvas 裡設定了 destination-out 給橡皮擦，但drawImage會忽略它，
+                // 故可以直接繪製。
+                ctx.drawImage(sourceCanvas, 0, currentY + lineShiftPx);
+                
+                // 加上題號 
+                ctx.font = `${40 * dpr}px Arial`;
+                ctx.fillStyle = "black";
+                ctx.fillText((index + 1) + ".", 20 * dpr, currentY + ((30 + lineShiftCss) * dpr));
+
+                currentY += height + gapPx;
+            });
+
+            // 下載
+            const link = document.createElement('a');
+            link.download = `英文練習成果_${studentClass}_${studentNumber}.png`;
+            link.href = tempCanvas.toDataURL();
+            link.click();
+        }
+
+        // 啟動
+        window.onload = init;
+        
+        let resizeTimeout;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimeout);
+            resizeTimeout = setTimeout(() => {
+                init(); 
+            }, 200);
+        });
+
+    </script>
+</body>
+</html>
